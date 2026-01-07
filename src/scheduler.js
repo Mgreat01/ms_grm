@@ -6,12 +6,10 @@ const analyzeAndSchedule = async (req, res) => {
     try {
         const { nom_patient, email_patient, numero_patient, symptomeIds } = req.body;
 
-        // 1. Récupérer les symptômes et leurs spécialités
-        const symptomes = await prisma.symptome.findMany({
-            where: { id: { in: symptomeIds.map(id => parseInt(id)) } },
-            include: { specialites: true }
-        });
-
+        if (!symptomeIds || !Array.isArray(symptomeIds)) {
+            return res.status(400).json({ error: "symptomeIds doit être un tableau d'identifiants." });
+        }
+        
         // 2. LOGIQUE DE SCORING (Calcul de la spécialité dominante)
         const scores = {};
         symptomes.forEach(s => {
