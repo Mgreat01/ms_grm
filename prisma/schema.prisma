@@ -1,0 +1,76 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+//output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+
+// Define your database models here and run `prisma migrate dev` to create migrations for your database.
+// ---------------------------------------------------------------
+// les tables
+// ---------------------------------------------------------------
+
+model Utilisateur {
+  id             Int             @id @default(autoincrement())
+  noms_complet   String
+  email          String          @unique
+  motdepasse     String
+  type           String // "medecin", "patient", "receptionniste"
+  specialiteId   Int?
+  specialite     Specialite?     @relation(fields: [specialiteId], references: [id])
+  disponibilites Disponibilite[]
+  rendezVous     RendezVous[]    @relation("MedecinRdv")
+  estActif       Boolean         @default(false)
+}
+
+model Specialite {
+  id          Int           @id @default(autoincrement())
+  nom         String        @unique
+  utilisateur Utilisateur[]
+  rendezVous  RendezVous[]
+  symptomes   Symptome[]    @relation("SymptomeToSpecialite")
+}
+
+model Symptome {
+  id           Int           @id @default(autoincrement())
+  nom          String        @unique
+  specialites  Specialite[]  @relation("SymptomeToSpecialite")
+  rendezVous   RendezVous[]  @relation("RdvToSymptomes")
+}
+
+model Disponibilite {
+  id          Int         @id @default(autoincrement())
+  medecinId   Int
+  date        DateTime
+  heure_debut String
+  heure_fin   String
+  medecin     Utilisateur @relation(fields: [medecinId], references: [id])
+}
+
+model RendezVous {
+  id             Int          @id @default(autoincrement())
+  uuid           String       @unique @default(uuid())
+  nom_patient    String
+  email_patient  String
+  numero_patient String
+  symptomes      Symptome[]   @relation("RdvToSymptomes")
+  statut         String       @default("en_attente")
+  presence       Boolean?     @default(false)
+  date_rdv       DateTime?
+  heure_rdv      DateTime?
+  specialiteId   Int?
+  specialite     Specialite?  @relation(fields: [specialiteId], references: [id])
+  medecinId      Int?
+  medecin        Utilisateur? @relation("MedecinRdv", fields: [medecinId], references: [id])
+  date_creation  DateTime     @default(now())
+}
