@@ -18,6 +18,6 @@ app.use((req, res) => {
 const PORT = process.env.PORT_AI_SERVICE || 3001;
 
 app.listen(PORT, () => {
-    console.log(`🚀 Micro-service IA actif sur http://localhost:${PORT}`);
-    console.log(`📝 Point d'entrée : http://localhost:${PORT}/api/ai/process`);
+    console.log(` Micro-service IA actif sur http://localhost:${PORT}`);
+    console.log(` Point d'entrée : http://localhost:${PORT}/api/ai/process`);
 });
