@@ -96,20 +96,40 @@ const analyzeAndSchedule = async (req, res) => {
       data: {
         uuid: uuidv4(),
         nom_patient,
-        email_patient: email_patient || "non-renseigne@mail.com",
+        email_patient,
         numero_patient,
         statut: "confirme",
         date_rdv: bestSlot.date,
         heure_rdv: bestSlot.date,
         specialiteId: finalSpecialiteId,
         medecinId: selectedMedecin.id,
+    
         symptomes: {
-          connect: symptomesDb.map(s => ({ id: s.id }))
-        }
-      }
+          connect: symptomesDb.map((s) => ({ id: s.id })),
+        },
+      },
+    
+      include: {
+        medecin: {
+          select: {
+            id: true,
+            noms_complet: true,
+          },
+        },
+    
+        specialite: {
+          select: {
+            id: true,
+            nom: true,
+          },
+        },
+      },
     });
 
-    res.status(201).json({ message: "Rendez-vous planifié", rdv: finalRdv });
+    res.status(201).json({
+      success: true,
+      data: finalRdv,
+    });
 
   } catch (err) {
     console.error("Erreur Scheduler:", err);
