@@ -15,7 +15,7 @@ app.use((req, res) => {
     res.status(404).json({ message: "Route non trouvée sur le micro-service IA" });
 });
 
-const PORT = process.env.PORT_AI_SERVICE || 3001;
+const PORT = process.env.PORT_AI_SERVICE || process.env.PORT || 3001;
 
 app.listen(PORT, () => {
     console.log(` Micro-service IA actif sur http://localhost:${PORT}`);
