@@ -3,6 +3,13 @@ const { v4: uuidv4 } = require('uuid');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
+const buildSlotDate = (date, heure) => {
+  const [hours, minutes] = heure.split(':').map(Number);
+  const slotDate = new Date(date);
+  slotDate.setHours(hours, minutes, 0, 0);
+  return slotDate;
+};
+
 /**
  * Analyse les symptômes et planifie automatiquement un rendez-vous
  */
@@ -10,18 +17,25 @@ const analyzeAndSchedule = async (req, res) => {
   try {
     const { nom_patient, email_patient, numero_patient, symptomeIds } = req.body;
 
-    if (!symptomeIds || !Array.isArray(symptomeIds) || symptomeIds.length === 0) {
-      return res.status(400).json({ error: "Un tableau de symptomeIds est requis." });
+    if (!nom_patient || !email_patient || !numero_patient || !Array.isArray(symptomeIds) || symptomeIds.length === 0) {
+      return res.status(400).json({
+        error: "nom_patient, email_patient, numero_patient et symptomeIds sont requis."
+      });
+    }
+
+    const parsedSymptomeIds = [...new Set(symptomeIds.map(id => Number.parseInt(id, 10)))];
+    if (parsedSymptomeIds.some(Number.isNaN)) {
+      return res.status(400).json({ error: "symptomeIds contient un identifiant invalide." });
     }
 
     // 1. Récupérer les symptômes et leurs spécialités associées
     const symptomesDb = await prisma.symptome.findMany({
-      where: { id: { in: symptomeIds.map(id => parseInt(id)) } },
+      where: { id: { in: parsedSymptomeIds } },
       include: { specialites: true }
     });
 
-    if (symptomesDb.length === 0) {
-      return res.status(404).json({ error: "Aucun symptôme valide trouvé." });
+    if (symptomesDb.length !== parsedSymptomeIds.length) {
+      return res.status(404).json({ error: "Un ou plusieurs symptômes sont inconnus." });
     }
 
     // 2. Calculer les scores des spécialités
@@ -66,10 +80,12 @@ const analyzeAndSchedule = async (req, res) => {
       });
 
       for (const item of possibleSlots) {
+        const heureRdv = buildSlotDate(item.slot.date, item.slot.heure_debut);
         const isTaken = await prisma.rendezVous.findFirst({
           where: {
             medecinId: item.medecin.id,
             date_rdv: item.slot.date,
+            heure_rdv: heureRdv,
             statut: { not: "annule" }
           }
         });
@@ -91,40 +107,50 @@ const analyzeAndSchedule = async (req, res) => {
       });
     }
 
-    // 4. Création du rendez-vous
-    const finalRdv = await prisma.rendezVous.create({
-      data: {
-        uuid: uuidv4(),
-        nom_patient,
-        email_patient,
-        numero_patient,
-        statut: "confirme",
-        date_rdv: bestSlot.date,
-        heure_rdv: bestSlot.date,
-        specialiteId: finalSpecialiteId,
-        medecinId: selectedMedecin.id,
-    
-        symptomes: {
-          connect: symptomesDb.map((s) => ({ id: s.id })),
+    // 4. Création atomique du rendez-vous
+    const heureRdv = buildSlotDate(bestSlot.date, bestSlot.heure_debut);
+    const finalRdv = await prisma.$transaction(async (transaction) => {
+      const conflit = await transaction.rendezVous.findFirst({
+        where: {
+          medecinId: selectedMedecin.id,
+          date_rdv: bestSlot.date,
+          heure_rdv: heureRdv,
+          statut: { not: "annule" },
         },
-      },
-    
-      include: {
-        medecin: {
-          select: {
-            id: true,
-            noms_complet: true,
+        select: { id: true },
+      });
+
+      if (conflit) {
+        const error = new Error("Le créneau vient d'être réservé.");
+        error.code = "SLOT_CONFLICT";
+        throw error;
+      }
+
+      return transaction.rendezVous.create({
+        data: {
+          uuid: uuidv4(),
+          nom_patient,
+          email_patient,
+          numero_patient,
+          statut: "confirme",
+          date_rdv: bestSlot.date,
+          heure_rdv: heureRdv,
+          specialiteId: finalSpecialiteId,
+          medecinId: selectedMedecin.id,
+          symptomes: {
+            connect: symptomesDb.map((s) => ({ id: s.id })),
           },
         },
-    
-        specialite: {
-          select: {
-            id: true,
-            nom: true,
+        include: {
+          medecin: {
+            select: { id: true, noms_complet: true },
+          },
+          specialite: {
+            select: { id: true, nom: true },
           },
         },
-      },
-    });
+      });
+    }, { isolationLevel: "Serializable" });
 
     res.status(201).json({
       success: true,
@@ -133,8 +159,11 @@ const analyzeAndSchedule = async (req, res) => {
 
   } catch (err) {
     console.error("Erreur Scheduler:", err);
+    if (err.code === "SLOT_CONFLICT" || err.code === "P2034") {
+      return res.status(409).json({ error: "Le créneau vient d'être réservé, veuillez réessayer." });
+    }
     res.status(500).json({ error: "Erreur interne de planification." });
   }
 };
 
-module.exports = { analyzeAndSchedule };
+module.exports = { analyzeAndSchedule, buildSlotDate };
