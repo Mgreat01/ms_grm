@@ -1,5 +1,5 @@
 // src/scheduler.js
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
@@ -128,7 +128,7 @@ const analyzeAndSchedule = async (req, res) => {
 
       return transaction.rendezVous.create({
         data: {
-          uuid: uuidv4(),
+          uuid: randomUUID(),
           nom_patient,
           email_patient,
           numero_patient,
