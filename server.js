@@ -1,23 +1,18 @@
-require('dotenv').config(); // Charger les variables d'environnement en premier
-const express = require('express');
-const aiRoutes = require('./src/routes');
+require('dotenv').config();
+const grpc = require('@grpc/grpc-js');
+const { createGrpcServer } = require('./src/grpcServer');
 
-const app = express();
+const host = process.env.GRPC_HOST || '0.0.0.0';
+const port = process.env.GRPC_PORT || 50051;
+const address = `${host}:${port}`;
+const server = createGrpcServer();
 
-// Middleware pour parser le JSON
-app.use(express.json());
+server.bindAsync(address, grpc.ServerCredentials.createInsecure(), (error, boundPort) => {
+  if (error) {
+    console.error('Impossible de démarrer le scheduler gRPC:', error);
+    process.exitCode = 1;
+    return;
+  }
 
-// Routes
-app.use('/api/ai', aiRoutes);
-
-// Gestion d'erreur globale si le micro-service ne trouve pas de route
-app.use((req, res) => {
-    res.status(404).json({ message: "Route non trouvée sur le micro-service IA" });
-});
-
-const PORT = process.env.PORT_AI_SERVICE || process.env.PORT || 3001;
-
-app.listen(PORT, () => {
-    console.log(` Micro-service IA actif sur http://localhost:${PORT}`);
-    console.log(` Point d'entrée : http://localhost:${PORT}/api/ai/process`);
+  console.log(`Scheduler gRPC actif sur ${host}:${boundPort}`);
 });
