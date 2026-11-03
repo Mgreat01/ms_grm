@@ -2,6 +2,7 @@
 const { randomUUID } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const disconnectDatabase = () => prisma.$disconnect();
 
 const buildSlotDate = (date, heure) => {
   const [hours, minutes] = heure.split(':').map(Number);
@@ -166,4 +167,4 @@ const analyzeAndSchedule = async (req, res) => {
   }
 };
 
-module.exports = { analyzeAndSchedule, buildSlotDate };
+module.exports = { analyzeAndSchedule, buildSlotDate, disconnectDatabase };
